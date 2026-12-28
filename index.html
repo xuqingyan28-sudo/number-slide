@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>数字华容道</title><style>body{background:linear-gradient(180deg,#2b2a6b,#6a5cff 60%,#00a8c8)}
+#wrap{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;padding-top:40px}
+#board{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;width:min(86vw,360px);aspect-ratio:1;background:rgba(255,255,255,.16);padding:14px;border-radius:26px;box-shadow:0 20px 50px rgba(0,0,0,.35)}
+.tile{border:0;border-radius:18px;font-size:44px;font-weight:800;color:#fff;cursor:pointer;box-shadow:0 6px 0 rgba(0,0,0,.25);transition:transform .12s}
+.tile:active{transform:scale(.94)}
+.tile.empty{background:rgba(255,255,255,.14);box-shadow:inset 0 3px 10px rgba(0,0,0,.25);cursor:default}
+.tile.good{outline:4px solid #ffe27a;outline-offset:-4px}
+.tile.hintTile{animation:pulse .5s ease 3}
+@keyframes pulse{50%{transform:scale(1.14)}}
+#btns{display:flex;gap:14px}
+#btns button{background:#fff;color:#3b348f;border:0;border-radius:999px;padding:13px 26px;font-size:17px;font-weight:700;cursor:pointer;box-shadow:0 8px 20px rgba(0,0,0,.25)}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;font-family:system-ui,-apple-system,'PingFang SC','Microsoft YaHei',sans-serif;user-select:none;-webkit-user-select:none;touch-action:none}
+#hud{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-around;padding:14px 8px;color:#fff;font-weight:700;font-size:17px;z-index:5;text-shadow:0 2px 8px rgba(0,0,0,.45)}
+canvas{display:block;width:100vw;height:100dvh}
+#tip{position:fixed;bottom:18px;left:0;right:0;text-align:center;color:#fff;font-size:15px;opacity:.92;z-index:5;text-shadow:0 2px 8px rgba(0,0,0,.5);pointer-events:none;padding:0 16px}
+.hidden{display:none!important}
+#over{position:fixed;inset:0;background:rgba(10,12,35,.55);display:flex;align-items:center;justify-content:center;z-index:10}
+.card{background:#fff;border-radius:24px;padding:32px 28px;text-align:center;width:min(84vw,340px);box-shadow:0 20px 60px rgba(0,0,0,.35)}
+.big{font-size:30px;font-weight:800;margin-bottom:12px;color:#23264d}
+.card p{font-size:17px;color:#444;margin:8px 0;line-height:1.6}
+.card button{margin-top:18px;background:linear-gradient(135deg,#ff7a59,#ffb347);color:#fff;border:0;border-radius:999px;padding:14px 38px;font-size:18px;font-weight:700;cursor:pointer}
+.card button:active{transform:scale(.96)}
+</style></head>
+<body><div id="hud"><div>🧩 关卡 <span id="level">1</span></div><div>步数 <span id="moves">0</span></div><div>⏱ <span id="time">0</span>s</div></div>
+<div id="wrap"><div id="board"></div>
+<div id="btns"><button id="shuffle">🔀 重新打乱</button><button id="hint">💡 提示</button></div></div>
+<div id="tip">👆 点空格旁边的方块滑动 · 把数字排成 1-8 顺序！</div>
+<div id="over" class="hidden"><div class="card"><div class="big">🎉 拼好啦！</div><p id="result"></p><p id="best"></p><button id="again">下一关</button></div></div>
+<script>
+const $=id=>document.getElementById(id);
+const COLORS=['#ff6b81','#ff9f43','#f9ca24','#6ab04c','#22a6b3','#4834d4','#be2edd','#e84393'];
+let tiles,level,moves,seconds,timer,playing;
+function solved(){return tiles.every((v,i)=>v===(i+1)%9)}
+function shuffle(){tiles=[1,2,3,4,5,6,7,8,0];
+ const steps=40+level*25;let last=-1;
+ for(let s=0;s<steps;s++){const e=tiles.indexOf(0),r=Math.floor(e/3),co=e%3,opts=[];
+  if(r>0)opts.push(e-3);if(r<2)opts.push(e+3);if(co>0)opts.push(e-1);if(co<2)opts.push(e+1);
+  const cand=opts.filter(o=>o!==last);const pick=cand[Math.floor(Math.random()*cand.length)];
+  last=e;tiles[e]=tiles[pick];tiles[pick]=0}
+ if(solved())shuffle()}
+function render(hintIdx){const b=$('board');b.innerHTML='';
+ tiles.forEach((v,i)=>{const btn=document.createElement('button');
+  btn.className='tile'+(v===0?' empty':'')+(v!==0&&v===i+1?' good':'')+(i===hintIdx?' hintTile':'');
+  btn.textContent=v===0?'':v;
+  if(v!==0)btn.style.background='linear-gradient(135deg,'+COLORS[v-1]+','+COLORS[v-1]+'cc)';
+  btn.onclick=()=>move(i);b.appendChild(btn)});
+ $('level').textContent=level;$('moves').textContent=moves;$('time').textContent=seconds}
+function move(i){if(!playing)return;const e=tiles.indexOf(0);
+ const r1=Math.floor(i/3),c1=i%3,r2=Math.floor(e/3),c2=e%3;
+ if(Math.abs(r1-r2)+Math.abs(c1-c2)!==1)return;
+ tiles[e]=tiles[i];tiles[i]=0;moves++;render();
+ if(solved())win()}
+function win(){playing=false;clearInterval(timer);
+ const score=Math.max(100,2000+level*500-moves*10-seconds*5);
+ const best=Math.max(score,+(localStorage.getItem('slide-best')||0));
+ localStorage.setItem('slide-best',best);
+ $('result').innerHTML='第 <b>'+level+'</b> 关 · '+moves+' 步 · '+seconds+' 秒<br>得分 <b>'+score+'</b>';
+ $('best').textContent='🏆 历史最佳单关：'+best;
+ $('over').classList.remove('hidden')}
+function start(){moves=0;seconds=0;playing=true;clearInterval(timer);
+ timer=setInterval(()=>{seconds++;$('time').textContent=seconds},1000);
+ shuffle();$('over').classList.add('hidden');render()}
+$('shuffle').onclick=start;
+$('hint').onclick=()=>{if(!playing)return;
+ // hint: first misplaced tile that can move toward home, else any movable
+ const e=tiles.indexOf(0),r=Math.floor(e/3),co=e%3,opts=[];
+ if(r>0)opts.push(e-3);if(r<2)opts.push(e+3);if(co>0)opts.push(e-1);if(co<2)opts.push(e+1);
+ let pick=opts[0];
+ for(const o of opts){const v=tiles[o];if(v!==o+1){pick=o;break}}
+ render(pick)};
+$('again').onclick=()=>{level++;start()};
+level=1;start();
+</script></body></html>
